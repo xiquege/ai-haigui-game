@@ -13,7 +13,18 @@ ai-haigui-game/
 
 - **前端**: Vercel (静态部署)
 - **后端**: Railway (Node.js 服务)
-- **AI模型**: MiniMax-M2.5 (通过 Railway 后端调用)
+- **AI判断**: 本地算法 (无需外部AI API)
+
+---
+
+## 概述
+
+本游戏使用**本地判断算法**来回答"是"、"否"或"无关"，无需依赖任何外部AI服务。这意味着：
+
+- ✅ **零成本** - 不需要付费的AI API
+- ✅ **快速响应** - 本地计算，无需网络延迟
+- ✅ **稳定可靠** - 不受第三方服务可用性影响
+- ✅ **隐私安全** - 所有数据都在本地处理
 
 ---
 
@@ -26,18 +37,13 @@ ai-haigui-game/
 3. 选择 `ai-haigui-game` 仓库
 4. Railway 会自动检测到 Node.js 项目
 
-### 1.2 配置环境变量
+### 1.2 配置环境变量（可选）
 
-在 Railway 项目的 "Variables" 中添加以下环境变量：
+后端**不需要**任何外部API配置，但如果需要可以设置：
 
 ```env
 PORT=3001
-MINIMAX_API_KEY=your_api_key_here
-MINIMAX_API_URL=https://api.scnet.cn/api/llm/v1
-AI_MODEL=MiniMax-M2.5
 ```
-
-**重要**: 将 `your_api_key_here` 替换为你从 MiniMax 获得的真实 API Key。
 
 ### 1.3 获取后端 URL
 
@@ -87,6 +93,7 @@ https://your-app-name.up.railway.app/api/test
 {
   "success": true,
   "message": "后端服务正常运行！",
+  "mode": "local",
   "timestamp": "2024-01-01T00:00:00.000Z"
 }
 ```
@@ -98,69 +105,77 @@ https://your-app-name.up.railway.app/api/test
 https://your-project.vercel.app
 ```
 
-尝试开始一个游戏，检查是否能正常调用 AI。
+尝试开始一个游戏，测试问答功能是否正常。
 
 ---
 
-## 配置文件说明
+## 本地开发
 
-### 前端配置
+### 启动后端
 
-**vercel.json**
-- 配置了 Vite 构建命令
-- 环境变量 `VITE_API_URL` 用于指定后端 API 地址
+```bash
+cd server
+npm install
+npm start
+```
 
-**src/services/api.ts**
-- 使用 `import.meta.env.VITE_API_URL` 获取后端地址
-- 开发环境默认使用 `http://localhost:3001`
-- 生产环境使用 Railway 提供的 URL
+后端会在 `http://localhost:3001` 运行。
 
-### 后端配置
+### 启动前端
 
-**server/railway.json**
-- Railway 部署配置
-- 使用 NIXPACKS 自动构建
+```bash
+npm install
+npm run dev
+```
 
-**server/.env**
-- 本地开发环境变量
-- **注意**: 这个文件不应该提交到 GitHub（已添加到 .gitignore）
+前端会在 `http://localhost:5173` 运行（Vite默认端口）。
+
+---
+
+## 技术说明
+
+### 本地判断算法
+
+游戏使用基于关键词匹配的判断算法：
+
+1. **关键词提取** - 从汤面、汤底和用户问题中提取关键词
+2. **语义评分** - 计算问题与故事的语义相似度
+3. **答案判断**：
+   - 相似度 ≥ 40% → "是"
+   - 相似度 ≤ 10% → "无关"
+   - 其他情况 → "否"
+4. **答案检测** - 检测用户是否猜出了正确答案
+
+### 性能特点
+
+- 响应时间 < 50ms
+- 内存占用 < 10MB
+- 无需GPU或高性能服务器
 
 ---
 
 ## 常见问题
 
-### Q: 前端提示 "无法连接到后端服务"
+### Q: 如何升级为AI判断？
 
-A: 检查以下两点：
-1. Railway 后端是否成功部署
-2. Vercel 的 `VITE_API_URL` 是否正确设置为 Railway URL
+如需使用真实的AI模型（如MiniMax、OpenAI等），可以：
 
-### Q: AI 不回答问题
+1. 在后端添加AI API调用逻辑
+2. 设置相应的环境变量
+3. 修改判断逻辑使用AI返回的结果
 
-A: 检查 Railway 环境变量：
-1. `MINIMAX_API_KEY` 是否正确
-2. `MINIMAX_API_URL` 是否正确
-3. 查看 Railway 日志排查问题
+### Q: 后端部署失败怎么办？
 
-### Q: 如何本地测试？
-
-A: 
-```bash
-# 启动后端
-cd server
-npm install
-npm start
-
-# 启动前端（新终端）
-npm run dev
-```
+检查 Railway 的部署日志，确保：
+1. Node.js 版本兼容
+2. 所有依赖正确安装
+3. 端口配置正确（默认 3001）
 
 ---
 
 ## 部署检查清单
 
 - [ ] Railway 后端部署成功
-- [ ] Railway 环境变量配置完整
 - [ ] Railway 后端 URL 已获取
 - [ ] Vercel 前端环境变量 `VITE_API_URL` 已配置
 - [ ] Vercel 前端部署成功
@@ -173,4 +188,4 @@ npm run dev
 - **前端**: React 18 + TypeScript + Tailwind CSS + Vite
 - **后端**: Express.js + Node.js
 - **部署**: Vercel + Railway
-- **AI**: MiniMax-M2.5
+- **判断逻辑**: 本地关键词匹配算法

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { storiesPool, easyStories, mediumStories, hardStories } from '../data/stories';
 import { generateStory } from '../services/storyGenerator';
@@ -18,11 +18,43 @@ export function Home() {
   const navigate = useNavigate();
   const [isGenerating, setIsGenerating] = useState(false);
   const [difficulty, setDifficulty] = useState<'all' | 'easy' | 'medium' | 'hard'>('all');
-  const [displayStories, setDisplayStories] = useState<TStory[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    setDisplayStories(shuffleArray(storiesPool).slice(0, 6));
+    const interval = setInterval(() => {
+      setRefreshKey(k => k + 1);
+    }, 30000);
+    return () => clearInterval(interval);
   }, []);
+
+  const shuffledAllStories = useMemo(() => 
+    shuffleArray(storiesPool).slice(0, 6), 
+  [refreshKey]);
+
+  const shuffledEasyStories = useMemo(() => 
+    shuffleArray(easyStories), 
+  [refreshKey]);
+
+  const shuffledMediumStories = useMemo(() => 
+    shuffleArray(mediumStories), 
+  [refreshKey]);
+
+  const shuffledHardStories = useMemo(() => 
+    shuffleArray(hardStories), 
+  [refreshKey]);
+
+  const filteredStories = useMemo(() => {
+    switch (difficulty) {
+      case 'easy':
+        return shuffledEasyStories;
+      case 'medium':
+        return shuffledMediumStories;
+      case 'hard':
+        return shuffledHardStories;
+      default:
+        return shuffledAllStories;
+    }
+  }, [difficulty, shuffledAllStories, shuffledEasyStories, shuffledMediumStories, shuffledHardStories]);
 
   const handleStartGame = (story: TStory) => {
     navigate(`/game/${story.id}`, { state: { story } });
@@ -38,21 +70,6 @@ export function Home() {
       setIsGenerating(false);
     }
   };
-
-  const getFilteredStories = (): TStory[] => {
-    switch (difficulty) {
-      case 'easy':
-        return shuffleArray(easyStories);
-      case 'medium':
-        return shuffleArray(mediumStories);
-      case 'hard':
-        return shuffleArray(hardStories);
-      default:
-        return displayStories;
-    }
-  };
-
-  const filteredStories = getFilteredStories();
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-900 to-slate-800">

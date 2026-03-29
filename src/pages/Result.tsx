@@ -1,24 +1,55 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { storiesPool } from '../data/stories';
 import { TStory } from '../types';
+
+const STORY_STORAGE_KEY = 'haigui_result_story';
 
 export function Result() {
   const { storyId } = useParams<{ storyId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const [finalStory, setFinalStory] = useState<TStory | null>(null);
+
   const queryParams = new URLSearchParams(location.search);
   const resultType = queryParams.get('result') as 'solved' | 'revealed' | 'gave_up';
 
-  const story: TStory | null = (location.state as { story?: TStory })?.story || null;
-
-  const finalStory = story || storiesPool.find((s: TStory) => s.id === storyId) || null;
-
   useEffect(() => {
-    if (!finalStory) {
-      navigate('/');
+    const storyFromState: TStory | null = (location.state as { story?: TStory })?.story || null;
+    
+    if (storyFromState) {
+      setFinalStory(storyFromState);
+      try {
+        sessionStorage.setItem(STORY_STORAGE_KEY, JSON.stringify(storyFromState));
+      } catch (e) {
+        console.warn('无法保存 story 到 sessionStorage');
+      }
+      return;
     }
-  }, [finalStory, navigate]);
+
+    const storyFromStorage = (() => {
+      try {
+        const stored = sessionStorage.getItem(STORY_STORAGE_KEY);
+        if (stored) {
+          const parsed: TStory = JSON.parse(stored);
+          if (parsed.id === storyId) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('无法从 sessionStorage 读取 story');
+      }
+      return null;
+    })();
+
+    if (storyFromStorage) {
+      setFinalStory(storyFromStorage);
+      return;
+    }
+
+    const storyFromPool = storiesPool.find((s: TStory) => s.id === storyId) || null;
+    setFinalStory(storyFromPool);
+  }, [storyId, location.state]);
 
   if (!finalStory) {
     return (

@@ -61,17 +61,19 @@ export function Game() {
     const thinkingMessage: TMessage = {
       id: (Date.now() + 1).toString(),
       role: 'assistant',
-      content: '🤔 思考中...',
+      content: '思考中...',
       timestamp: Date.now(),
+      type: 'thinking',
     };
     setMessages((prev) => [...prev, thinkingMessage]);
 
     try {
       const { answer, usedFallback } = await askAI(content, story);
       
+      const isCorrectAnswer = answer.includes('✅') || answer.includes('正确');
+      
       setMessages((prev) => {
         const filtered = prev.filter((msg) => msg.id !== thinkingMessage.id);
-        let finalAnswer = answer;
         
         if (usedFallback) {
           setShowFallbackHint(true);
@@ -83,13 +85,14 @@ export function Game() {
           {
             id: (Date.now() + 2).toString(),
             role: 'assistant' as const,
-            content: finalAnswer,
+            content: answer,
             timestamp: Date.now(),
+            type: isCorrectAnswer ? 'correct' as const : 'normal' as const,
           },
         ];
       });
 
-      if (answer.includes('✅') || answer.includes('正确')) {
+      if (isCorrectAnswer) {
         setTimeout(() => {
           navigate(`/result/${storyId}?result=solved`, { state: { story } });
         }, 2000);

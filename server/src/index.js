@@ -21,6 +21,7 @@ app.get('/api/test', (req, res) => {
   res.json({
     success: true,
     message: '后端服务正常运行！',
+    mode: 'local',
     timestamp: new Date().toISOString()
   });
 });
@@ -29,6 +30,7 @@ app.get('/', (req, res) => {
   res.json({
     name: 'AI海龟汤后端服务',
     version: '1.0.0',
+    mode: 'local',
     endpoints: { test: 'GET /api/test', chat: 'POST /api/chat' }
   });
 });
@@ -68,7 +70,6 @@ function calculateMeaningScore(text1, text2) {
   const words1 = extractKeyWords(s1);
   const words2 = extractKeyWords(s2);
   
-  let matchCount = 0;
   let totalWeight = 0;
   
   for (const w1 of words1) {
@@ -135,11 +136,7 @@ function checkAnswerCorrect(userAnswer, storyBottom) {
   const userCore = extractCore(userAnswer);
   const bottomCore = extractCore(storyBottom);
   
-  console.log(`🔍 User core: "${userCore}"`);
-  console.log(`🔍 Bottom core: "${bottomCore}"`);
-  
   const score = calculateMeaningScore(userCore, bottomCore);
-  console.log(`📊 Meaning score: ${score.toFixed(3)}`);
   
   if (score > 0.25) return true;
   
@@ -157,7 +154,6 @@ function checkAnswerCorrect(userAnswer, storyBottom) {
   }
   
   const matchRatio = userWords.length > 0 ? matches / userWords.length : 0;
-  console.log(`🔍 Word match: ${matches}/${userWords.length} = ${matchRatio.toFixed(3)}`);
   
   return matchRatio > 0.3;
 }
@@ -189,57 +185,10 @@ function guessAnswer(question, story) {
   }
   
   const relatedRatio = questionWords.length > 0 ? related / questionWords.length : 0;
-  console.log(`🔍 Related: ${related}/${questionWords.length} = ${relatedRatio.toFixed(3)}`);
   
   if (relatedRatio >= 0.4) return '是';
   if (relatedRatio <= 0.1) return '无关';
   return '否';
-}
-
-function buildSystemPrompt(story) {
-  return `【角色】
-你是海龟汤游戏的主持人。
-
-【游戏背景】
-海龟汤是一种推理游戏。玩家根据汤面（谜面）提出问题，主持人只能回答"是"、"否"或"无关"。当玩家猜出答案时，主持人判断是否正确。
-
-【当前故事】
-汤面：${story.surface}
-真相：${story.bottom}
-
-【回答规则】
-1. 只能回答一个字：是、否、无关
-2. 是 = 问题与真相相符
-3. 否 = 问题与真相不符
-4. 无关 = 问题与真相没有直接关系
-
-【判断示例】
-如果玩家问"他和食物有关吗？"
-答案包含食物关键词 → 是
-答案不包含食物关键词 → 否
-问题完全无关（如天气）→ 无关
-
-【严格约束】
-1. 必须只输出一个字：是 或 否 或 无关
-2. 禁止输出任何其他内容
-3. 禁止解释、标点、表情
-4. 严格根据真相判断`;
-
-}
-
-function buildUserPrompt(story, question) {
-  return `【汤面】
-${story.surface}
-
-【真相】
-${story.bottom}
-
-【玩家问题】
-${question}
-
-【你的任务】
-只回答一个字：是、否 或 无关`;
-
 }
 
 app.post('/api/chat', async (req, res) => {
@@ -257,77 +206,13 @@ app.post('/api/chat', async (req, res) => {
     return res.status(400).json({ success: false, error: '故事格式错误', requestId });
   }
   
-  if (checkAnswerCorrect(question, story.bottom)) {
-    console.log(`💡 Local: ✅ 正确！你猜对了！`);
-    return res.json({ success: true, answer: '✅ 正确！你猜对了！', requestId });
-  }
+  const answer = guessAnswer(question, story);
+  console.log(`💡 Local answer: ${answer}`);
   
-  const apiKey = process.env.MINIMAX_API_KEY;
-  const apiUrl = process.env.MINIMAX_API_URL || 'https://api.scnet.cn/api/llm/v1';
-  const model = process.env.AI_MODEL || 'MiniMax-M2.5';
-  
-  if (!apiKey || apiKey === 'your_api_key_here') {
-    console.log(`⚠️ No API key, fallback`);
-    const answer = guessAnswer(question, story);
-    return res.json({ success: true, answer, requestId, fallback: true });
-  }
-  
-  try {
-    console.log(`🤖 Calling AI...`);
-    
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: buildSystemPrompt(story) },
-          { role: 'user', content: buildUserPrompt(story, question) }
-        ],
-        temperature: 0.1,
-        max_tokens: 10
-      })
-    });
-    
-    if (!response.ok) {
-      console.log(`❌ API error: ${response.status}`);
-      const answer = guessAnswer(question, story);
-      return res.json({ success: true, answer, requestId, fallback: true });
-    }
-    
-    const data = await response.json();
-    let content = '';
-    
-    if (data.choices?.[0]?.message?.content) {
-      content = data.choices[0].message.content.trim();
-    } else if (data.response) {
-      content = String(data.response).trim();
-    }
-    
-    console.log(`📦 AI raw: "${content}"`);
-    
-    const clean = content.replace(/[，。、！？；：""''（）【】\s\.,!?'"()a-zA-Z0-9]/g, '');
-    const validAnswers = ['是', '否', '无关'];
-    
-    if (validAnswers.includes(clean)) {
-      console.log(`✅ AI answer: ${clean}`);
-      return res.json({ success: true, answer: clean, requestId });
-    }
-    
-    console.log(`⚠️ Invalid AI response "${content}", fallback`);
-    const answer = guessAnswer(question, story);
-    return res.json({ success: true, answer, requestId, fallback: true });
-    
-  } catch (error) {
-    console.log(`❌ Exception: ${error.message}`);
-    const answer = guessAnswer(question, story);
-    return res.json({ success: true, answer, requestId, fallback: true });
-  }
+  res.json({ success: true, answer, requestId, mode: 'local' });
 });
 
 app.listen(PORT, () => {
-  console.log(`\n🚀 服务运行在 http://localhost:${PORT}\n`);
+  console.log(`\n🚀 服务运行在 http://localhost:${PORT}`);
+  console.log(`📌 模式: 本地判断 (不调用外部AI)\n`);
 });
